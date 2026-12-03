@@ -1,0 +1,1195 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>عداد السرعة الذكي Pro - GPS & Landscape</title>
+    <style>
+        :root {
+            --bg-color: #070b14;
+            --card-bg: #111827;
+            --card-border: rgba(255, 255, 255, 0.08);
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --safe: #10b981;
+            --warn: #f59e0b;
+            --danger: #ef4444;
+            --primary: #3b82f6;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Tahoma, sans-serif;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            min-height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 12px;
+            transition: background-color 0.25s ease;
+        }
+
+        body.hud-mode {
+            transform: scaleX(-1);
+            background-color: #000000;
+        }
+        body.hud-mode .controls-card,
+        body.hud-mode .stats-bar,
+        body.hud-mode .perm-banner {
+            opacity: 0.35;
+        }
+
+        body.danger-flash {
+            animation: pulseRed 0.7s infinite alternate;
+        }
+        @keyframes pulseRed {
+            0% { background-color: var(--bg-color); }
+            100% { background-color: #450a0a; }
+        }
+
+        .container {
+            width: 100%;
+            max-width: 460px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            flex: 1;
+            justify-content: space-between;
+        }
+
+        /* بانر طلب / تشخيص صلاحية الموقع */
+        .perm-banner {
+            background: rgba(59, 130, 246, 0.12);
+            border: 1px solid rgba(59, 130, 246, 0.35);
+            border-radius: 14px;
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            font-size: 12px;
+        }
+        .perm-banner.denied {
+            background: rgba(239, 68, 68, 0.14);
+            border-color: rgba(239, 68, 68, 0.45);
+        }
+        .perm-banner.granted {
+            background: rgba(16, 185, 129, 0.12);
+            border-color: rgba(16, 185, 129, 0.35);
+        }
+        .perm-banner.warn {
+            background: rgba(245, 158, 11, 0.14);
+            border-color: rgba(245, 158, 11, 0.45);
+        }
+        .perm-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .perm-text {
+            line-height: 1.45;
+            color: var(--text-main);
+        }
+        .perm-help {
+            font-size: 11px;
+            color: var(--text-muted);
+            line-height: 1.45;
+            background: rgba(0,0,0,0.22);
+            padding: 7px 10px;
+            border-radius: 10px;
+            display: none;
+        }
+        .perm-help.show {
+            display: block;
+        }
+        .perm-btn {
+            background: var(--primary);
+            color: #fff;
+            border: none;
+            border-radius: 10px;
+            padding: 8px 12px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .perm-banner.denied .perm-btn {
+            background: var(--danger);
+        }
+        .perm-banner.warn .perm-btn {
+            background: #d97706;
+        }
+
+        /* الشريط العلوي */
+        .header {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 10px 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .road-box {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            min-width: 0;
+            flex: 1;
+        }
+
+        .road-label {
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+
+        .road-name {
+            font-size: 14px;
+            font-weight: 700;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+
+        .small-btn {
+            background: rgba(255,255,255,0.08);
+            border: 1px solid var(--card-border);
+            color: var(--text-main);
+            padding: 6px 9px;
+            border-radius: 10px;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .small-btn.active {
+            background: var(--primary);
+            border-color: var(--primary);
+        }
+
+        .gps-badge {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 11px;
+            background: rgba(255,255,255,0.05);
+            padding: 6px 8px;
+            border-radius: 10px;
+            white-space: nowrap;
+        }
+
+        .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #64748b;
+        }
+        .dot.searching { background: var(--warn); animation: blink 1s infinite; }
+        .dot.active { background: var(--safe); box-shadow: 0 0 8px var(--safe); }
+        .dot.error { background: var(--danger); }
+        @keyframes blink { 50% { opacity: 0.3; } }
+
+        /* القسم الأوسط: العداد + الإحصائيات */
+        .middle-section {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .gauge-section {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .svg-gauge {
+            width: 255px;
+            height: 255px;
+            transform: rotate(135deg);
+        }
+
+        .gauge-bg {
+            fill: none;
+            stroke: rgba(255, 255, 255, 0.07);
+            stroke-width: 15;
+            stroke-linecap: round;
+            stroke-dasharray: 565;
+            stroke-dashoffset: 141;
+        }
+
+        .gauge-progress {
+            fill: none;
+            stroke: var(--safe);
+            stroke-width: 15;
+            stroke-linecap: round;
+            stroke-dasharray: 565;
+            stroke-dashoffset: 565;
+            transition: stroke-dashoffset 0.25s ease-out, stroke 0.3s ease;
+        }
+
+        .speed-center {
+            position: absolute;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            top: 45%;
+            transform: translateY(-50%);
+        }
+
+        .speed-num {
+            font-size: 80px;
+            font-weight: 900;
+            line-height: 1;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: -2px;
+        }
+
+        .speed-unit {
+            font-size: 14px;
+            color: var(--text-muted);
+            font-weight: 600;
+            margin-top: 4px;
+        }
+
+        .sign-container {
+            position: absolute;
+            bottom: 4px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            padding: 5px 14px 5px 7px;
+            border-radius: 40px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.5);
+        }
+
+        .traffic-sign {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: #fff;
+            border: 6px solid #dc2626;
+            color: #0f172a;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 19px;
+            font-weight: 900;
+            transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .traffic-sign.pop { transform: scale(1.22); }
+
+        .sign-meta {
+            display: flex;
+            flex-direction: column;
+        }
+        .sign-meta span:first-child { font-size: 11px; font-weight: 700; }
+        .sign-meta span:last-child { font-size: 10px; color: var(--text-muted); }
+
+        /* شريط الإحصائيات */
+        .stats-bar {
+            width: 100%;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+
+        .stat-box {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 14px;
+            padding: 9px 8px;
+            text-align: center;
+        }
+
+        .stat-val {
+            font-size: 17px;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .stat-lbl {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        /* لوحة التحكم */
+        .controls-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 18px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .row-between {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        .toggle-pill {
+            background: rgba(59, 130, 246, 0.15);
+            color: #60a5fa;
+            border: 1px solid rgba(59, 130, 246, 0.35);
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .toggle-pill.active {
+            background: var(--primary);
+            color: #fff;
+        }
+
+        .presets {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 6px;
+        }
+
+        .preset-btn {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid var(--card-border);
+            color: var(--text-main);
+            padding: 8px 2px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .preset-btn.active {
+            background: var(--primary);
+            border-color: var(--primary);
+        }
+
+        .sliders-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            padding-top: 6px;
+            border-top: 1px solid var(--card-border);
+        }
+
+        .slider-item {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            accent-color: var(--primary);
+            height: 5px;
+        }
+
+        .main-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .btn {
+            border: none;
+            border-radius: 12px;
+            padding: 12px;
+            font-size: 14px;
+            font-weight: 800;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+        .btn:active { transform: scale(0.97); }
+        .btn-start { background: var(--safe); color: #052e16; flex: 2; }
+        .btn-stop { background: var(--danger); color: #fff; flex: 2; display: none; }
+        .btn-icon { background: rgba(255,255,255,0.08); color: var(--text-main); flex: 1; }
+
+        /* =========================================
+           تنسيق الوضع الأفقي (Landscape)
+           ========================================= */
+        @media (orientation: landscape) and (max-height: 560px) {
+            body {
+                padding: 8px 12px;
+            }
+            .container {
+                max-width: 100%;
+                height: 100dvh;
+                gap: 8px;
+            }
+            .landscape-grid {
+                display: grid;
+                grid-template-columns: 1.05fr 1fr;
+                gap: 12px;
+                align-items: center;
+                flex: 1;
+                min-height: 0;
+            }
+            .middle-section {
+                gap: 6px;
+            }
+            .svg-gauge {
+                width: 185px;
+                height: 185px;
+            }
+            .speed-num {
+                font-size: 56px;
+            }
+            .speed-unit {
+                font-size: 12px;
+                margin-top: 2px;
+            }
+            .traffic-sign {
+                width: 40px;
+                height: 40px;
+                border-width: 4px;
+                font-size: 15px;
+            }
+            .sign-container {
+                padding: 3px 10px 3px 5px;
+                bottom: 0;
+            }
+            .stats-bar {
+                gap: 6px;
+            }
+            .stat-box {
+                padding: 5px 6px;
+            }
+            .stat-val {
+                font-size: 14px;
+            }
+            .controls-card {
+                padding: 10px;
+                gap: 8px;
+            }
+            .btn {
+                padding: 9px;
+                font-size: 13px;
+            }
+            .perm-banner {
+                padding: 6px 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- بانر طلب / تشخيص صلاحية الموقع -->
+    <div class="perm-banner" id="permBanner">
+        <div class="perm-top">
+            <div class="perm-text" id="permText">يلزم منح صلاحية الموقع (GPS) لحساب السرعة وتحديد الشارع.</div>
+            <button class="perm-btn" id="requestPermBtn">طلب الصلاحية</button>
+        </div>
+        <div class="perm-help" id="permHelp"></div>
+    </div>
+
+    <!-- الشريط العلوي -->
+    <div class="header">
+        <div class="road-box">
+            <span class="road-label">📍 الطريق الحالي</span>
+            <span class="road-name" id="roadName">بانتظار صلاحية الموقع أو بدء القيادة</span>
+        </div>
+        <div class="header-actions">
+            <button class="small-btn" id="rotateBtn" title="تدوير / قلب الشاشة">🔄 قلب</button>
+            <button class="small-btn" id="hudBtn" title="انعكاس الزجاج الأمامي">HUD</button>
+            <div class="gps-badge">
+                <span class="dot" id="gpsDot"></span>
+                <span id="gpsText">متوقف</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- المحتوى الرئيسي -->
+    <div class="landscape-grid">
+        <div class="middle-section">
+            <div class="gauge-section">
+                <svg class="svg-gauge" viewBox="0 0 220 220">
+                    <circle class="gauge-bg" cx="110" cy="110" r="90"></circle>
+                    <circle class="gauge-progress" id="gaugeArc" cx="110" cy="110" r="90"></circle>
+                </svg>
+
+                <div class="speed-center">
+                    <div class="speed-num" id="speedNum">0</div>
+                    <div class="speed-unit">كم / ساعة</div>
+                </div>
+
+                <div class="sign-container">
+                    <div class="traffic-sign" id="limitSign">80</div>
+                    <div class="sign-meta">
+                        <span>السرعة المسموحة</span>
+                        <span id="limitSource">تحديد يدوي</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="stats-bar">
+                <div class="stat-box">
+                    <div class="stat-val" id="maxSpeedVal">0</div>
+                    <div class="stat-lbl">أقصى سرعة</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-val" id="distanceVal">0.0</div>
+                    <div class="stat-lbl">المسافة (كم)</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-val" id="durationVal">00:00</div>
+                    <div class="stat-lbl">مدة القيادة</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- لوحة التحكم -->
+        <div class="controls-card">
+            <div class="row-between">
+                <span>السرعات السريعة:</span>
+                <button class="toggle-pill active" id="autoMapBtn">تلقائي من الخريطة: مفعل</button>
+            </div>
+
+            <div class="presets">
+                <button class="preset-btn" data-speed="30">30</button>
+                <button class="preset-btn" data-speed="40">40</button>
+                <button class="preset-btn" data-speed="60">60</button>
+                <button class="preset-btn active" data-speed="80">80</button>
+                <button class="preset-btn" data-speed="100">100</button>
+                <button class="preset-btn" data-speed="120">120</button>
+            </div>
+
+            <div class="sliders-grid">
+                <div class="slider-item">
+                    <div class="row-between">
+                        <span>هامش التسامح:</span>
+                        <strong id="toleranceText">+0 كم/س</strong>
+                    </div>
+                    <input type="range" id="toleranceSlider" min="0" max="15" step="1" value="0">
+                </div>
+                <div class="slider-item">
+                    <div class="row-between">
+                        <span>محاكاة السرعة:</span>
+                        <strong id="simText">0 كم/س</strong>
+                    </div>
+                    <input type="range" id="simSlider" min="0" max="180" step="1" value="0">
+                </div>
+            </div>
+
+            <div class="main-actions">
+                <button class="btn btn-start" id="startBtn">▶ بدء القيادة</button>
+                <button class="btn btn-stop" id="stopBtn">■ إيقاف</button>
+                <button class="btn btn-icon" id="soundBtn">🔊 صوت</button>
+                <button class="btn btn-icon" id="resetStatsBtn" title="تصفير الإحصائيات">🔄</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const state = {
+        watchId: null,
+        speed: 0,
+        limit: parseInt(localStorage.getItem('spd_limit')) || 80,
+        tolerance: parseInt(localStorage.getItem('spd_tolerance')) || 0,
+        sound: localStorage.getItem('spd_sound') !== 'false',
+        autoMap: localStorage.getItem('spd_automap') !== 'false',
+        hud: false,
+        maxSpeed: 0,
+        totalDistanceKm: 0,
+        startTime: null,
+        lastPos: null,
+        lastApiTime: 0,
+        alertTimer: null,
+        durationTimer: null,
+        lastVoiceTime: 0,
+        wakeLock: null,
+        permStatusObj: null,
+        requestingPerm: false
+    };
+
+    let audioCtx = null;
+
+    const el = {
+        permBanner: document.getElementById('permBanner'),
+        permText: document.getElementById('permText'),
+        permHelp: document.getElementById('permHelp'),
+        requestPermBtn: document.getElementById('requestPermBtn'),
+        roadName: document.getElementById('roadName'),
+        gpsDot: document.getElementById('gpsDot'),
+        gpsText: document.getElementById('gpsText'),
+        rotateBtn: document.getElementById('rotateBtn'),
+        hudBtn: document.getElementById('hudBtn'),
+        speedNum: document.getElementById('speedNum'),
+        gaugeArc: document.getElementById('gaugeArc'),
+        limitSign: document.getElementById('limitSign'),
+        limitSource: document.getElementById('limitSource'),
+        maxSpeedVal: document.getElementById('maxSpeedVal'),
+        distanceVal: document.getElementById('distanceVal'),
+        durationVal: document.getElementById('durationVal'),
+        autoMapBtn: document.getElementById('autoMapBtn'),
+        toleranceSlider: document.getElementById('toleranceSlider'),
+        toleranceText: document.getElementById('toleranceText'),
+        simSlider: document.getElementById('simSlider'),
+        simText: document.getElementById('simText'),
+        startBtn: document.getElementById('startBtn'),
+        stopBtn: document.getElementById('stopBtn'),
+        soundBtn: document.getElementById('soundBtn'),
+        resetStatsBtn: document.getElementById('resetStatsBtn'),
+        presetBtns: document.querySelectorAll('.preset-btn')
+    };
+
+    function isSecureForGeolocation() {
+        const host = location.hostname;
+        return window.isSecureContext || host === 'localhost' || host === '127.0.0.1';
+    }
+
+    function setPermissionBanner(mode, text, btnLabel, disabled, helpHtml = '') {
+        el.permBanner.className = `perm-banner ${mode}`;
+        el.permText.textContent = text;
+        el.requestPermBtn.textContent = btnLabel;
+        el.requestPermBtn.disabled = disabled;
+
+        if (helpHtml) {
+            el.permHelp.innerHTML = helpHtml;
+            el.permHelp.classList.add('show');
+        } else {
+            el.permHelp.innerHTML = '';
+            el.permHelp.classList.remove('show');
+        }
+    }
+
+    function applyPermissionUI(permState) {
+        if (!isSecureForGeolocation()) {
+            setPermissionBanner(
+                'warn',
+                'تم فتح الملف عبر اتصال غير آمن (مثل file:// أو http بدون SSL)، وقد يمنع المتصفح طلب الموقع.',
+                'تجربة الطلب',
+                false,
+                'الحل: افتح الملف عبر <strong>localhost</strong> أو ارفعه على رابط <strong>https://</strong>، ويمكنك الآن تجربة العداد عبر شريط <strong>محاكاة السرعة</strong>.'
+            );
+            return;
+        }
+
+        if (permState === 'granted') {
+            setPermissionBanner('granted', 'صلاحية الموقع مفعّلة وجاهزة للتتبع.', 'مفعّلة ✓', false, '');
+        } else if (permState === 'denied') {
+            setPermissionBanner(
+                'denied',
+                'صلاحية الموقع مرفوضة في المتصفح (لن تظهر نافذة تلقائية حتى يتم تغيير الإذن).',
+                'فحص الإذن',
+                false,
+                'لإعادة التفعيل: اضغط على أيقونة القفل/الإعدادات بجانب شريط العنوان في المتصفح ← <strong>الموقع (Location)</strong> ← <strong>سماح (Allow)</strong>، ثم أعد تحميل الصفحة.'
+            );
+        } else {
+            setPermissionBanner(
+                'prompt',
+                'اضغط على "طلب الصلاحية" لإظهار نافذة السماح بالوصول إلى الموقع (GPS).',
+                'طلب الصلاحية',
+                false,
+                ''
+            );
+        }
+    }
+
+    async function checkPermissionState() {
+        if (!('geolocation' in navigator)) {
+            setPermissionBanner('denied', 'متصفحك لا يدعم خدمة تحديد الموقع GPS.', 'غير مدعوم', true, '');
+            return 'unsupported';
+        }
+
+        if (!isSecureForGeolocation()) {
+            applyPermissionUI('prompt');
+            return 'insecure';
+        }
+
+        if (navigator.permissions && navigator.permissions.query) {
+            try {
+                const status = await navigator.permissions.query({ name: 'geolocation' });
+                state.permStatusObj = status;
+                applyPermissionUI(status.state);
+                status.onchange = () => {
+                    applyPermissionUI(status.state);
+                    if (status.state === 'granted' && state.watchId === null) {
+                        startTracking();
+                    }
+                };
+                return status.state;
+            } catch (e) {
+                // fallback
+            }
+        }
+        applyPermissionUI('prompt');
+        return 'prompt';
+    }
+
+    function requestLocationPermission() {
+        ensureAudio();
+        if (!('geolocation' in navigator)) {
+            alert('متصفحك لا يدعم خدمة تحديد الموقع.');
+            return;
+        }
+
+        if (state.requestingPerm) return;
+        state.requestingPerm = true;
+
+        el.requestPermBtn.textContent = 'جاري الطلب...';
+        el.requestPermBtn.disabled = true;
+        el.gpsDot.className = 'dot searching';
+        el.gpsText.textContent = 'طلب إذن...';
+
+        navigator.geolocation.getCurrentPosition(
+            (pos) => {
+                state.requestingPerm = false;
+                applyPermissionUI('granted');
+                el.gpsDot.className = 'dot active';
+                el.gpsText.textContent = `${Math.round(pos.coords.accuracy)}م`;
+                el.roadName.textContent = 'تم منح الصلاحية بنجاح — اضغط "بدء القيادة"';
+                if (typeof pos.coords.speed === 'number' && pos.coords.speed >= 0) {
+                    state.speed = pos.coords.speed * 3.6;
+                    if (state.speed < 2.5) state.speed = 0;
+                    updateDisplay();
+                }
+                fetchRoadInfo(pos.coords.latitude, pos.coords.longitude);
+            },
+            (err) => {
+                state.requestingPerm = false;
+                el.gpsDot.className = 'dot error';
+
+                if (err.code === 1) { // PERMISSION_DENIED
+                    applyPermissionUI('denied');
+                    el.gpsText.textContent = 'مرفوض';
+                    el.roadName.textContent = 'تم رفض صلاحية الموقع — راجع تعليمات التفعيل بالأعلى';
+                } else if (err.code === 2) { // POSITION_UNAVAILABLE
+                    setPermissionBanner(
+                        'warn',
+                        'تعذر الحصول على إشارة GPS حالياً (تأكد من تشغيل خدمة الموقع في الجهاز).',
+                        'إعادة المحاولة',
+                        false,
+                        'تأكد من تفعيل <strong>الموقع (Location)</strong> في إعدادات الهاتف/النظام ثم اضغط إعادة المحاولة.'
+                    );
+                    el.gpsText.textContent = 'بدون إشارة';
+                } else { // TIMEOUT (code 3)
+                    setPermissionBanner(
+                        'warn',
+                        'انتهت مهلة البحث عن إشارة GPS قبل تحديد الموقع.',
+                        'إعادة المحاولة',
+                        false,
+                        'جرّب التحرك لمكان مكشوف أو اضغط إعادة المحاولة.'
+                    );
+                    el.gpsText.textContent = 'مهلة انتهت';
+                }
+            },
+            {
+                enableHighAccuracy: false,
+                timeout: 12000,
+                maximumAge: 30000
+            }
+        );
+    }
+
+    async function toggleScreenOrientation() {
+        ensureAudio();
+        const isLandscapeNow = window.matchMedia('(orientation: landscape)').matches;
+        const targetOrientation = isLandscapeNow ? 'portrait' : 'landscape';
+
+        if (screen.orientation && typeof screen.orientation.lock === 'function') {
+            try {
+                await screen.orientation.lock(targetOrientation);
+                return;
+            } catch (err) {
+                // fallback
+            }
+        }
+        alert(
+            isLandscapeNow
+                ? 'لإرجاع الشاشة رأسياً، أدر الهاتف للوضع الرأسي أو فعّل التدوير التلقائي.'
+                : 'أدر هاتفك بالعرض (وضع أفقي) لتفعيل واجهة القيادة الأفقية تلقائياً.'
+        );
+    }
+
+    function initUI() {
+        el.limitSign.textContent = state.limit;
+        el.toleranceSlider.value = state.tolerance;
+        el.toleranceText.textContent = `+${state.tolerance} كم/س`;
+        el.soundBtn.textContent = state.sound ? '🔊 صوت' : '🔇 صامت';
+        updateAutoMapUI();
+        updatePresetsUI();
+        checkPermissionState();
+    }
+
+    function ensureAudio() {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function playDangerAlert() {
+        if (!state.sound) return;
+        ensureAudio();
+        const now = audioCtx.currentTime;
+
+        [0, 0.16].forEach((delay, i) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(i === 0 ? 920 : 1280, now + delay);
+            gain.gain.setValueAtTime(0.35, now + delay);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + delay + 0.13);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now + delay);
+            osc.stop(now + delay + 0.14);
+        });
+
+        if (Date.now() - state.lastVoiceTime > 7000) {
+            speakArabic(`خفف السرعة، الحد الأقصى ${state.limit}`);
+            state.lastVoiceTime = Date.now();
+        }
+    }
+
+    function playLimitChangeChime(newLimit) {
+        if (!state.sound) return;
+        ensureAudio();
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(587.33, now);
+        osc.frequency.setValueAtTime(880, now + 0.12);
+        gain.gain.setValueAtTime(0.25, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.36);
+
+        speakArabic(`السرعة المسموحة الآن ${newLimit}`);
+    }
+
+    function speakArabic(text) {
+        if (!state.sound || !('speechSynthesis' in window)) return;
+        window.speechSynthesis.cancel();
+        const msg = new SpeechSynthesisUtterance(text);
+        msg.lang = 'ar-SA';
+        msg.rate = 1.1;
+        window.speechSynthesis.speak(msg);
+    }
+
+    function updateDisplay() {
+        const spd = Math.round(state.speed);
+        el.speedNum.textContent = spd;
+
+        if (spd > state.maxSpeed) {
+            state.maxSpeed = spd;
+            el.maxSpeedVal.textContent = spd;
+        }
+
+        const maxGauge = 180;
+        const clamped = Math.min(spd, maxGauge);
+        const offset = 565 - (clamped / maxGauge) * 424;
+        el.gaugeArc.style.strokeDashoffset = offset;
+
+        const effectiveLimit = state.limit + state.tolerance;
+
+        if (spd > effectiveLimit) {
+            el.gaugeArc.style.stroke = 'var(--danger)';
+            document.body.classList.add('danger-flash');
+            if (!state.alertTimer) {
+                playDangerAlert();
+                state.alertTimer = setInterval(playDangerAlert, 1400);
+            }
+        } else if (spd >= state.limit - 5 && spd > 0) {
+            el.gaugeArc.style.stroke = 'var(--warn)';
+            document.body.classList.remove('danger-flash');
+            stopAlertTimer();
+        } else {
+            el.gaugeArc.style.stroke = 'var(--safe)';
+            document.body.classList.remove('danger-flash');
+            stopAlertTimer();
+        }
+    }
+
+    function stopAlertTimer() {
+        if (state.alertTimer) {
+            clearInterval(state.alertTimer);
+            state.alertTimer = null;
+        }
+    }
+
+    function setSpeedLimit(newLimit, source = 'تحديد يدوي', notifyChange = false) {
+        const changed = state.limit !== newLimit;
+        state.limit = newLimit;
+        localStorage.setItem('spd_limit', newLimit);
+
+        el.limitSign.textContent = newLimit;
+        el.limitSource.textContent = source;
+        updatePresetsUI();
+
+        if (changed) {
+            el.limitSign.classList.add('pop');
+            setTimeout(() => el.limitSign.classList.remove('pop'), 350);
+            if (notifyChange) playLimitChangeChime(newLimit);
+        }
+        updateDisplay();
+    }
+
+    function updatePresetsUI() {
+        el.presetBtns.forEach(btn => {
+            btn.classList.toggle('active', parseInt(btn.dataset.speed) === state.limit);
+        });
+    }
+
+    function updateAutoMapUI() {
+        el.autoMapBtn.classList.toggle('active', state.autoMap);
+        el.autoMapBtn.textContent = state.autoMap ? 'تلقائي من الخريطة: مفعل' : 'تلقائي من الخريطة: معطل';
+        if (!state.autoMap) el.limitSource.textContent = 'تحديد يدوي';
+    }
+
+    async function fetchRoadInfo(lat, lon) {
+        if (!state.autoMap) return;
+        const now = Date.now();
+        if (now - state.lastApiTime < 10000) return;
+        state.lastApiTime = now;
+
+        try {
+            const query = `[out:json][timeout:5];way(around:35,${lat},${lon})["highway"];out tags 1;`;
+            const res = await fetch(`https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`);
+            const data = await res.json();
+
+            if (data.elements && data.elements.length > 0) {
+                const tags = data.elements[0].tags || {};
+                const name = tags['name:ar'] || tags.name || 'طريق عام';
+                el.roadName.textContent = name;
+
+                if (tags.maxspeed) {
+                    const parsed = parseInt(tags.maxspeed.replace(/\D/g, ''), 10);
+                    if (!isNaN(parsed) && parsed > 0) {
+                        setSpeedLimit(parsed, 'لوحة الخريطة', true);
+                        return;
+                    }
+                }
+
+                const roadDefaults = {
+                    motorway: 120,
+                    trunk: 100,
+                    primary: 80,
+                    secondary: 60,
+                    tertiary: 60,
+                    residential: 40,
+                    service: 30
+                };
+                if (roadDefaults[tags.highway]) {
+                    setSpeedLimit(roadDefaults[tags.highway], 'تلقائي حسب الطريق', true);
+                }
+            }
+        } catch (err) {
+            el.limitSource.textContent = 'وضع عدم الاتصال (يدوي)';
+        }
+    }
+
+    function calcDistanceKm(lat1, lon1, lat2, lon2) {
+        const R = 6371;
+        const dLat = (lat2 - lat1) * Math.PI / 180;
+        const dLon = (lon2 - lon1) * Math.PI / 180;
+        const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                  Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                  Math.sin(dLon/2) * Math.sin(dLon/2);
+        return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+    }
+
+    async function startTracking() {
+        ensureAudio();
+        if ('wakeLock' in navigator && isSecureForGeolocation()) {
+            try { state.wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+        }
+
+        if (!('geolocation' in navigator)) {
+            alert('المتصفح لا يدعم GPS');
+            return;
+        }
+
+        el.gpsDot.className = 'dot searching';
+        el.gpsText.textContent = 'بحث...';
+        el.startBtn.style.display = 'none';
+        el.stopBtn.style.display = 'flex';
+
+        if (!state.startTime) state.startTime = Date.now();
+        clearInterval(state.durationTimer);
+        state.durationTimer = setInterval(updateDuration, 1000);
+
+        if (state.watchId !== null) {
+            navigator.geolocation.clearWatch(state.watchId);
+        }
+
+        state.watchId = navigator.geolocation.watchPosition(
+            (pos) => {
+                applyPermissionUI('granted');
+                const { latitude, longitude, speed, accuracy } = pos.coords;
+                const now = pos.timestamp || Date.now();
+
+                el.gpsDot.className = 'dot active';
+                el.gpsText.textContent = `${Math.round(accuracy)}م`;
+
+                let calculatedSpeedKmh = 0;
+                if (state.lastPos && accuracy < 50) {
+                    const distKm = calcDistanceKm(state.lastPos.lat, state.lastPos.lon, latitude, longitude);
+                    const timeHours = (now - state.lastPos.time) / 3600000;
+
+                    if (distKm > 0.003) {
+                        state.totalDistanceKm += distKm;
+                        el.distanceVal.textContent = state.totalDistanceKm.toFixed(1);
+                    }
+                    if (timeHours > 0) {
+                        calculatedSpeedKmh = distKm / timeHours;
+                    }
+                }
+
+                if (speed !== null && speed >= 0) {
+                    state.speed = speed * 3.6;
+                } else {
+                    state.speed = calculatedSpeedKmh;
+                }
+
+                if (state.speed < 2.5) state.speed = 0;
+
+                state.lastPos = { lat: latitude, lon: longitude, time: now };
+                updateDisplay();
+                fetchRoadInfo(latitude, longitude);
+            },
+            (err) => {
+                el.gpsDot.className = 'dot error';
+                if (err.code === 1) {
+                    applyPermissionUI('denied');
+                    el.gpsText.textContent = 'مرفوض';
+                    el.roadName.textContent = 'يرجى السماح بصلاحية الموقع من الإعدادات';
+                } else if (err.code === 2) {
+                    el.gpsText.textContent = 'بدون إشارة';
+                    el.roadName.textContent = 'تعذر التقاط إشارة الموقع حالياً';
+                } else {
+                    el.gpsText.textContent = 'مهلة انتهت';
+                    el.roadName.textContent = 'جاري إعادة المحاولة لقراءة GPS...';
+                }
+            },
+            { enableHighAccuracy: true, maximumAge: 1000, timeout: 12000 }
+        );
+    }
+
+    function stopTracking() {
+        if (state.watchId !== null) {
+            navigator.geolocation.clearWatch(state.watchId);
+            state.watchId = null;
+        }
+        if (state.wakeLock) {
+            try { state.wakeLock.release(); } catch (e) {}
+            state.wakeLock = null;
+        }
+        clearInterval(state.durationTimer);
+        stopAlertTimer();
+        document.body.classList.remove('danger-flash');
+
+        state.speed = 0;
+        state.lastPos = null;
+        el.simSlider.value = 0;
+        el.simText.textContent = '0 كم/س';
+        updateDisplay();
+
+        el.gpsDot.className = 'dot';
+        el.gpsText.textContent = 'متوقف';
+        el.roadName.textContent = 'تم إيقاف الرحلة';
+        el.startBtn.style.display = 'flex';
+        el.stopBtn.style.display = 'none';
+    }
+
+    function updateDuration() {
+        if (!state.startTime) return;
+        const diffSec = Math.floor((Date.now() - state.startTime) / 1000);
+        const mins = String(Math.floor(diffSec / 60)).padStart(2, '0');
+        const secs = String(diffSec % 60).padStart(2, '0');
+        el.durationVal.textContent = `${mins}:${secs}`;
+    }
+
+    el.requestPermBtn.addEventListener('click', requestLocationPermission);
+    el.rotateBtn.addEventListener('click', toggleScreenOrientation);
+    el.startBtn.addEventListener('click', startTracking);
+    el.stopBtn.addEventListener('click', stopTracking);
+
+    el.hudBtn.addEventListener('click', () => {
+        state.hud = !state.hud;
+        document.body.classList.toggle('hud-mode', state.hud);
+        el.hudBtn.classList.toggle('active', state.hud);
+    });
+
+    el.soundBtn.addEventListener('click', () => {
+        state.sound = !state.sound;
+        localStorage.setItem('spd_sound', state.sound);
+        el.soundBtn.textContent = state.sound ? '🔊 صوت' : '🔇 صامت';
+        if (state.sound) ensureAudio();
+        else stopAlertTimer();
+    });
+
+    el.autoMapBtn.addEventListener('click', () => {
+        state.autoMap = !state.autoMap;
+        localStorage.setItem('spd_automap', state.autoMap);
+        updateAutoMapUI();
+    });
+
+    el.presetBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            state.autoMap = false;
+            localStorage.setItem('spd_automap', 'false');
+            updateAutoMapUI();
+            setSpeedLimit(parseInt(btn.dataset.speed), 'تحديد يدوي', false);
+        });
+    });
+
+    el.toleranceSlider.addEventListener('input', (e) => {
+        state.tolerance = parseInt(e.target.value, 10);
+        localStorage.setItem('spd_tolerance', state.tolerance);
+        el.toleranceText.textContent = `+${state.tolerance} كم/س`;
+        updateDisplay();
+    });
+
+    el.simSlider.addEventListener('input', (e) => {
+        ensureAudio();
+        state.speed = parseInt(e.target.value, 10);
+        el.simText.textContent = `${state.speed} كم/س`;
+        updateDisplay();
+    });
+
+    el.resetStatsBtn.addEventListener('click', () => {
+        state.maxSpeed = 0;
+        state.totalDistanceKm = 0;
+        state.startTime = state.watchId ? Date.now() : null;
+        el.maxSpeedVal.textContent = '0';
+        el.distanceVal.textContent = '0.0';
+        el.durationVal.textContent = '00:00';
+    });
+
+    initUI();
+</script>
+</body>
+</html>
