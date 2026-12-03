@@ -66,7 +66,6 @@
             justify-content: space-between;
         }
 
-        /* بانر طلب / تشخيص صلاحية الموقع */
         .perm-banner {
             background: rgba(59, 130, 246, 0.12);
             border: 1px solid rgba(59, 130, 246, 0.35);
@@ -122,14 +121,9 @@
             cursor: pointer;
             white-space: nowrap;
         }
-        .perm-banner.denied .perm-btn {
-            background: var(--danger);
-        }
-        .perm-banner.warn .perm-btn {
-            background: #d97706;
-        }
+        .perm-banner.denied .perm-btn { background: var(--danger); }
+        .perm-banner.warn .perm-btn { background: #d97706; }
 
-        /* الشريط العلوي */
         .header {
             background: var(--card-bg);
             border: 1px solid var(--card-border);
@@ -206,7 +200,6 @@
         .dot.error { background: var(--danger); }
         @keyframes blink { 50% { opacity: 0.3; } }
 
-        /* القسم الأوسط: العداد + الإحصائيات */
         .middle-section {
             display: flex;
             flex-direction: column;
@@ -308,7 +301,6 @@
         .sign-meta span:first-child { font-size: 11px; font-weight: 700; }
         .sign-meta span:last-child { font-size: 10px; color: var(--text-muted); }
 
-        /* شريط الإحصائيات */
         .stats-bar {
             width: 100%;
             display: grid;
@@ -336,7 +328,6 @@
             margin-top: 2px;
         }
 
-        /* لوحة التحكم */
         .controls-card {
             background: var(--card-bg);
             border: 1px solid var(--card-border);
@@ -433,18 +424,9 @@
         .btn-stop { background: var(--danger); color: #fff; flex: 2; display: none; }
         .btn-icon { background: rgba(255,255,255,0.08); color: var(--text-main); flex: 1; }
 
-        /* =========================================
-           تنسيق الوضع الأفقي (Landscape)
-           ========================================= */
         @media (orientation: landscape) and (max-height: 560px) {
-            body {
-                padding: 8px 12px;
-            }
-            .container {
-                max-width: 100%;
-                height: 100dvh;
-                gap: 8px;
-            }
+            body { padding: 8px 12px; }
+            .container { max-width: 100%; height: 100dvh; gap: 8px; }
             .landscape-grid {
                 display: grid;
                 grid-template-columns: 1.05fr 1fr;
@@ -453,57 +435,24 @@
                 flex: 1;
                 min-height: 0;
             }
-            .middle-section {
-                gap: 6px;
-            }
-            .svg-gauge {
-                width: 185px;
-                height: 185px;
-            }
-            .speed-num {
-                font-size: 56px;
-            }
-            .speed-unit {
-                font-size: 12px;
-                margin-top: 2px;
-            }
-            .traffic-sign {
-                width: 40px;
-                height: 40px;
-                border-width: 4px;
-                font-size: 15px;
-            }
-            .sign-container {
-                padding: 3px 10px 3px 5px;
-                bottom: 0;
-            }
-            .stats-bar {
-                gap: 6px;
-            }
-            .stat-box {
-                padding: 5px 6px;
-            }
-            .stat-val {
-                font-size: 14px;
-            }
-            .controls-card {
-                padding: 10px;
-                gap: 8px;
-            }
-            .btn {
-                padding: 9px;
-                font-size: 13px;
-            }
-            .perm-banner {
-                padding: 6px 10px;
-            }
+            .middle-section { gap: 6px; }
+            .svg-gauge { width: 185px; height: 185px; }
+            .speed-num { font-size: 56px; }
+            .speed-unit { font-size: 12px; margin-top: 2px; }
+            .traffic-sign { width: 40px; height: 40px; border-width: 4px; font-size: 15px; }
+            .sign-container { padding: 3px 10px 3px 5px; bottom: 0; }
+            .stats-bar { gap: 6px; }
+            .stat-box { padding: 5px 6px; }
+            .stat-val { font-size: 14px; }
+            .controls-card { padding: 10px; gap: 8px; }
+            .btn { padding: 9px; font-size: 13px; }
+            .perm-banner { padding: 6px 10px; }
         }
     </style>
 </head>
 <body>
 
 <div class="container">
-    <!-- بانر طلب / تشخيص صلاحية الموقع -->
     <div class="perm-banner" id="permBanner">
         <div class="perm-top">
             <div class="perm-text" id="permText">يلزم منح صلاحية الموقع (GPS) لحساب السرعة وتحديد الشارع.</div>
@@ -512,7 +461,6 @@
         <div class="perm-help" id="permHelp"></div>
     </div>
 
-    <!-- الشريط العلوي -->
     <div class="header">
         <div class="road-box">
             <span class="road-label">📍 الطريق الحالي</span>
@@ -528,7 +476,6 @@
         </div>
     </div>
 
-    <!-- المحتوى الرئيسي -->
     <div class="landscape-grid">
         <div class="middle-section">
             <div class="gauge-section">
@@ -567,7 +514,6 @@
             </div>
         </div>
 
-        <!-- لوحة التحكم -->
         <div class="controls-card">
             <div class="row-between">
                 <span>السرعات السريعة:</span>
@@ -629,7 +575,8 @@
         lastVoiceTime: 0,
         wakeLock: null,
         permStatusObj: null,
-        requestingPerm: false
+        requestingPerm: false,
+        fetchingRoad: false
     };
 
     let audioCtx = null;
@@ -687,10 +634,10 @@
         if (!isSecureForGeolocation()) {
             setPermissionBanner(
                 'warn',
-                'تم فتح الملف عبر اتصال غير آمن (مثل file:// أو http بدون SSL)، وقد يمنع المتصفح طلب الموقع.',
+                'تم فتح الملف عبر اتصال غير آمن، وقد يمنع المتصفح طلب الموقع.',
                 'تجربة الطلب',
                 false,
-                'الحل: افتح الملف عبر <strong>localhost</strong> أو ارفعه على رابط <strong>https://</strong>، ويمكنك الآن تجربة العداد عبر شريط <strong>محاكاة السرعة</strong>.'
+                'افتح الملف عبر رابط <strong>https://</strong> أو <strong>localhost</strong>، ويمكنك اختبار العداد عبر شريط <strong>محاكاة السرعة</strong>.'
             );
             return;
         }
@@ -700,10 +647,10 @@
         } else if (permState === 'denied') {
             setPermissionBanner(
                 'denied',
-                'صلاحية الموقع مرفوضة في المتصفح (لن تظهر نافذة تلقائية حتى يتم تغيير الإذن).',
+                'صلاحية الموقع مرفوضة في المتصفح.',
                 'فحص الإذن',
                 false,
-                'لإعادة التفعيل: اضغط على أيقونة القفل/الإعدادات بجانب شريط العنوان في المتصفح ← <strong>الموقع (Location)</strong> ← <strong>سماح (Allow)</strong>، ثم أعد تحميل الصفحة.'
+                'اضغط على أيقونة القفل/الإعدادات بجانب شريط العنوان ← <strong>الموقع (Location)</strong> ← <strong>سماح (Allow)</strong>، ثم أعد تحميل الصفحة.'
             );
         } else {
             setPermissionBanner(
@@ -739,9 +686,7 @@
                     }
                 };
                 return status.state;
-            } catch (e) {
-                // fallback
-            }
+            } catch (e) {}
         }
         applyPermissionUI('prompt');
         return 'prompt';
@@ -753,7 +698,6 @@
             alert('متصفحك لا يدعم خدمة تحديد الموقع.');
             return;
         }
-
         if (state.requestingPerm) return;
         state.requestingPerm = true;
 
@@ -768,32 +712,32 @@
                 applyPermissionUI('granted');
                 el.gpsDot.className = 'dot active';
                 el.gpsText.textContent = `${Math.round(pos.coords.accuracy)}م`;
-                el.roadName.textContent = 'تم منح الصلاحية بنجاح — اضغط "بدء القيادة"';
+                el.roadName.textContent = 'جاري البحث عن بيانات الطريق...';
                 if (typeof pos.coords.speed === 'number' && pos.coords.speed >= 0) {
                     state.speed = pos.coords.speed * 3.6;
                     if (state.speed < 2.5) state.speed = 0;
                     updateDisplay();
                 }
-                fetchRoadInfo(pos.coords.latitude, pos.coords.longitude);
+                fetchRoadInfo(pos.coords.latitude, pos.coords.longitude, true);
             },
             (err) => {
                 state.requestingPerm = false;
                 el.gpsDot.className = 'dot error';
 
-                if (err.code === 1) { // PERMISSION_DENIED
+                if (err.code === 1) {
                     applyPermissionUI('denied');
                     el.gpsText.textContent = 'مرفوض';
                     el.roadName.textContent = 'تم رفض صلاحية الموقع — راجع تعليمات التفعيل بالأعلى';
-                } else if (err.code === 2) { // POSITION_UNAVAILABLE
+                } else if (err.code === 2) {
                     setPermissionBanner(
                         'warn',
                         'تعذر الحصول على إشارة GPS حالياً (تأكد من تشغيل خدمة الموقع في الجهاز).',
                         'إعادة المحاولة',
                         false,
-                        'تأكد من تفعيل <strong>الموقع (Location)</strong> في إعدادات الهاتف/النظام ثم اضغط إعادة المحاولة.'
+                        'تأكد من تفعيل <strong>الموقع (Location)</strong> في إعدادات الجهاز ثم اضغط إعادة المحاولة.'
                     );
                     el.gpsText.textContent = 'بدون إشارة';
-                } else { // TIMEOUT (code 3)
+                } else {
                     setPermissionBanner(
                         'warn',
                         'انتهت مهلة البحث عن إشارة GPS قبل تحديد الموقع.',
@@ -804,11 +748,7 @@
                     el.gpsText.textContent = 'مهلة انتهت';
                 }
             },
-            {
-                enableHighAccuracy: false,
-                timeout: 12000,
-                maximumAge: 30000
-            }
+            { enableHighAccuracy: false, timeout: 12000, maximumAge: 30000 }
         );
     }
 
@@ -821,9 +761,7 @@
             try {
                 await screen.orientation.lock(targetOrientation);
                 return;
-            } catch (err) {
-                // fallback
-            }
+            } catch (err) {}
         }
         alert(
             isLandscapeNow
@@ -969,46 +907,92 @@
         if (!state.autoMap) el.limitSource.textContent = 'تحديد يدوي';
     }
 
-    async function fetchRoadInfo(lat, lon) {
-        if (!state.autoMap) return;
+    // جلب بيانات الطريق وسرعته من أكثر من خادم Overpass احتياطي
+    async function fetchRoadInfo(lat, lon, forceNow = false) {
+        if (!state.autoMap || state.fetchingRoad) return;
         const now = Date.now();
-        if (now - state.lastApiTime < 10000) return;
+        if (!forceNow && now - state.lastApiTime < 8000) return;
+
+        state.fetchingRoad = true;
         state.lastApiTime = now;
+        el.limitSource.textContent = 'جاري فحص الخريطة...';
 
-        try {
-            const query = `[out:json][timeout:5];way(around:35,${lat},${lon})["highway"];out tags 1;`;
-            const res = await fetch(`https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`);
-            const data = await res.json();
+        const overpassEndpoints = [
+            'https://overpass-api.de/api/interpreter',
+            'https://overpass.kumi.systems/api/interpreter'
+        ];
 
-            if (data.elements && data.elements.length > 0) {
-                const tags = data.elements[0].tags || {};
-                const name = tags['name:ar'] || tags.name || 'طريق عام';
-                el.roadName.textContent = name;
+        const query = `[out:json][timeout:6];way(around:45,${lat},${lon})["highway"];out tags 5;`;
 
-                if (tags.maxspeed) {
-                    const parsed = parseInt(tags.maxspeed.replace(/\D/g, ''), 10);
-                    if (!isNaN(parsed) && parsed > 0) {
-                        setSpeedLimit(parsed, 'لوحة الخريطة', true);
+        for (const endpoint of overpassEndpoints) {
+            try {
+                const controller = new AbortController();
+                const timerId = setTimeout(() => controller.abort(), 5000);
+
+                const res = await fetch(`${endpoint}?data=${encodeURIComponent(query)}`, {
+                    signal: controller.signal
+                });
+                clearTimeout(timerId);
+
+                if (!res.ok) continue;
+                const data = await res.json();
+
+                if (data.elements && data.elements.length > 0) {
+                    const elementWithSpeed = data.elements.find(item => item.tags && item.tags.maxspeed) || data.elements[0];
+                    const tags = elementWithSpeed.tags || {};
+                    const name = tags['name:ar'] || tags.name || 'طريق عام';
+                    el.roadName.textContent = name;
+
+                    if (tags.maxspeed) {
+                        const raw = String(tags.maxspeed).trim();
+                        let parsed = parseInt(raw.replace(/[^\d]/g, ''), 10);
+                        if (/mph/i.test(raw) && !isNaN(parsed)) {
+                            parsed = Math.round(parsed * 1.60934);
+                        }
+                        if (!isNaN(parsed) && parsed > 0) {
+                            setSpeedLimit(parsed, 'لوحة الخريطة (OSM)', true);
+                            state.fetchingRoad = false;
+                            return;
+                        }
+                    }
+
+                    const roadDefaults = {
+                        motorway: 120,
+                        motorway_link: 80,
+                        trunk: 100,
+                        trunk_link: 80,
+                        primary: 80,
+                        primary_link: 60,
+                        secondary: 60,
+                        tertiary: 60,
+                        unclassified: 60,
+                        residential: 40,
+                        living_street: 20,
+                        service: 30
+                    };
+
+                    if (roadDefaults[tags.highway]) {
+                        setSpeedLimit(roadDefaults[tags.highway], 'تقدير حسب فئة الطريق', true);
+                        state.fetchingRoad = false;
                         return;
                     }
-                }
 
-                const roadDefaults = {
-                    motorway: 120,
-                    trunk: 100,
-                    primary: 80,
-                    secondary: 60,
-                    tertiary: 60,
-                    residential: 40,
-                    service: 30
-                };
-                if (roadDefaults[tags.highway]) {
-                    setSpeedLimit(roadDefaults[tags.highway], 'تلقائي حسب الطريق', true);
+                    el.limitSource.textContent = 'لا توجد سرعة مسجلة للشارع';
+                    state.fetchingRoad = false;
+                    return;
+                } else {
+                    el.roadName.textContent = 'موقع خارج الطرق المصنفة';
+                    el.limitSource.textContent = 'اختر السرعة يدوياً';
+                    state.fetchingRoad = false;
+                    return;
                 }
+            } catch (err) {
+                // تجربة الخادم التالي
             }
-        } catch (err) {
-            el.limitSource.textContent = 'وضع عدم الاتصال (يدوي)';
         }
+
+        el.limitSource.textContent = 'تعذر الوصول لخادم الخرائط (يدوي)';
+        state.fetchingRoad = false;
     }
 
     function calcDistanceKm(lat1, lon1, lat2, lon2) {
@@ -1076,9 +1060,12 @@
 
                 if (state.speed < 2.5) state.speed = 0;
 
+                const movedEnough = !state.lastPos ||
+                    calcDistanceKm(state.lastPos.lat, state.lastPos.lon, latitude, longitude) > 0.025;
+
                 state.lastPos = { lat: latitude, lon: longitude, time: now };
                 updateDisplay();
-                fetchRoadInfo(latitude, longitude);
+                fetchRoadInfo(latitude, longitude, movedEnough);
             },
             (err) => {
                 el.gpsDot.className = 'dot error';
@@ -1155,6 +1142,9 @@
         state.autoMap = !state.autoMap;
         localStorage.setItem('spd_automap', state.autoMap);
         updateAutoMapUI();
+        if (state.autoMap && state.lastPos) {
+            fetchRoadInfo(state.lastPos.lat, state.lastPos.lon, true);
+        }
     });
 
     el.presetBtns.forEach(btn => {
