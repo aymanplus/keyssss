@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>المسّاح الذكي - قياس المسافات والمساحات بالكاميرا</title>
+    <style>
+        :root {
+            --primary: #00e676;
+            --primary-dark: #00b248;
+            --danger: #ff1744;
+            --bg-dark: rgba(15, 23, 42, 0.85);
+            --text-light: #f8fafc;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #000;
+            color: var(--text-light);
+        }
+
+        /* حاوية الكاميرا والكانفاس */
+        #camera-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        video, canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        /* مؤشر التصويب في المنتصف */
+        #reticle-ui {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 60px;
+            height: 60px;
+            z-index: 10;
+            pointer-events: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .reticle-ring {
+            width: 44px;
+            height: 44px;
+            border: 3px solid var(--primary);
+            border-radius: 50%;
+            box-shadow: 0 0 15px rgba(0, 230, 118, 0.6);
+            transition: transform 0.2s ease, border-color 0.2s ease;
+        }
+
+        .reticle-dot {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            background-color: #fff;
+            border-radius: 50%;
+        }
+
+        /* لوحة البيانات العلوية */
+        #hud-top {
+            position: fixed;
+            top: 16px;
+            left: 16px;
+            right: 16px;
+            z-index: 20;
+            background: var(--bg-dark);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 16px;
+            padding: 14px 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .status-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.85rem;
+            color: #94a3b8;
+        }
+
+        .badge {
+            padding: 3px 10px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 0.75rem;
+            background: rgba(0, 230, 118, 0.2);
+            color: var(--primary);
+        }
+
+        .badge.fallback {
+            background: rgba(255, 193, 7, 0.2);
+            color: #ffc107;
+        }
+
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 4px;
+        }
+
+        .metric-box {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 10px;
+            border-radius: 12px;
+            text-align: center;
+        }
+
+        .metric-label {
+            font-size: 0.8rem;
+            color: #cbd5e1;
+            margin-bottom: 4px;
+        }
+
+        .metric-value {
+            font-size: 1.35rem;
+            font-weight: 800;
+            color: var(--primary);
+            direction: ltr;
+        }
+
+        .metric-sub {
+            font-size: 0.75rem;
+            color: #94a3b8;
+            direction: ltr;
+        }
+
+        /* سجل الأضلاع */
+        #segments-list {
+            position: fixed;
+            top: 165px;
+            right: 16px;
+            z-index: 20;
+            max-height: 150px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            pointer-events: none;
+        }
+
+        .segment-item {
+            background: rgba(0, 0, 0, 0.7);
+            padding: 5px 12px;
+            border-radius: 8px;
+            font-size: 0.8rem;
+            border-right: 3px solid var(--primary);
+            direction: ltr;
+        }
+
+        /* أزرار التحكم السفلية */
+        #hud-bottom {
+            position: fixed;
+            bottom: 24px;
+            left: 16px;
+            right: 16px;
+            z-index: 20;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 14px;
+        }
+
+        button {
+            border: none;
+            border-radius: 50px;
+            padding: 14px 22px;
+            font-size: 1rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: transform 0.15s active, opacity 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
+        }
+
+        button:active {
+            transform: scale(0.95);
+        }
+
+        #btn-add-point {
+            background: var(--primary);
+            color: #000;
+            flex: 2;
+            max-width: 220px;
+            font-size: 1.1rem;
+        }
+
+        #btn-undo {
+            background: rgba(255, 255, 255, 0.15);
+            color: #fff;
+            backdrop-filter: blur(8px);
+            flex: 1;
+            max-width: 110px;
+        }
+
+        #btn-reset {
+            background: var(--danger);
+            color: #fff;
+            flex: 1;
+            max-width: 110px;
+        }
+
+        /* شاشة البداية */
+        #start-screen {
+            position: fixed;
+            inset: 0;
+            z-index: 50;
+            background: #0f172a;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            text-align: center;
+        }
+
+        #start-screen h1 {
+            font-size: 1.8rem;
+            margin-bottom: 12px;
+            color: var(--primary);
+        }
+
+        #start-screen p {
+            color: #cbd5e1;
+            line-height: 1.6;
+            margin-bottom: 24px;
+            max-width: 400px;
+        }
+
+        .calibration-box {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 16px;
+            border-radius: 12px;
+            margin-bottom: 24px;
+            width: 100%;
+            max-width: 360px;
+        }
+
+        .calibration-box label {
+            display: block;
+            font-size: 0.9rem;
+            margin-bottom: 8px;
+            color: #e2e8f0;
+        }
+
+        .calibration-box input {
+            width: 100%;
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #475569;
+            background: #1e293b;
+            color: #fff;
+            font-size: 1.1rem;
+            text-align: center;
+        }
+
+        #btn-start {
+            background: var(--primary);
+            color: #000;
+            width: 100%;
+            max-width: 360px;
+            padding: 16px;
+            font-size: 1.15rem;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+    </style>
+    <!-- استدعاء مكتبة Three.js خفيفة لمعالجة الفضاء ثلاثي الأبعاد في وضع WebXR -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <!-- شاشة البداية والمعايرة -->
+    <div id="start-screen">
+        <h1>المسّاح الميداني الذكي</h1>
+        <p>وجّه الكاميرا نحو الأرض، حدد نقطة البداية، ثم امشِ على حدود المساحة لوضع النقاط وحساب الأطوال والمساحة الكلية بدقة.</p>
+        
+        <div class="calibration-box">
+            <label for="user-height">ارتفاع الهاتف عن الأرض أثناء المشي (سم):</label>
+            <input type="number" id="user-height" value="135" min="50" max="220">
+            <small style="color: #94a3b8; display: block; margin-top: 6px;">يُستخدم لمعايرة زاوية الكاميرا في حال عدم توفر مستشعر ARCore</small>
+        </div>
+
+        <button id="btn-start">تشغيل الكاميرا والبدء</button>
+    </div>
+
+    <!-- حاوية العرض -->
+    <div id="camera-container">
+        <video id="camera-video" autoplay playsinline muted class="hidden"></video>
+        <canvas id="ar-canvas"></canvas>
+    </div>
+
+    <!-- مؤشر التصويب -->
+    <div id="reticle-ui" class="hidden">
+        <div class="reticle-ring" id="reticle-ring"></div>
+        <div class="reticle-dot"></div>
+    </div>
+
+    <!-- واجهة البيانات العلوية -->
+    <div id="hud-top" class="hidden">
+        <div class="status-bar">
+            <span id="instruction-text">حرّك الهاتف ببطء لمسح الأرضية...</span>
+            <span id="engine-badge" class="badge">جاري الفحص...</span>
+        </div>
+        <div class="metrics-grid">
+            <div class="metric-box">
+                <div class="metric-label">المسافة الحالية / المحيط</div>
+                <div class="metric-value" id="val-distance">0.00 m</div>
+                <div class="metric-sub" id="val-distance-cm">0 cm</div>
+            </div>
+            <div class="metric-box">
+                <div class="metric-label">المساحة الكلية (مغلقة)</div>
+                <div class="metric-value" id="val-area">0.00 m²</div>
+                <div class="metric-sub" id="val-points">النقاط: 0</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- قائمة الأضلاع المقاسة -->
+    <div id="segments-list" class="hidden"></div>
+
+    <!-- أزرار التحكم -->
+    <div id="hud-bottom" class="hidden">
+        <button id="btn-undo">تراجع</button>
+        <button id="btn-add-point">+ تثبيت نقطة</button>
+        <button id="btn-reset">تصفير</button>
+    </div>
+
+    <script>
+        /**
+         * المحرك الهجين للقياس بالكاميرا (WebXR ARCore + Optical IMU Fallback)
+         */
+        const state = {
+            mode: null, // 'webxr' أو 'optical'
+            points: [], // مصفوفة إحداثيات النقاط {x, y, z}
+            segments: [], // أطوال الأضلاع بالمتر
+            cameraHeightMeters: 1.35,
+            currentPitch: 0, // زاوية ميلان الهاتف بالراديان
+            currentHeading: 0, // اتجاه البوصلة بالراديان
+            xrSession: null,
+            xrRefSpace: null,
+            xrHitTestSource: null,
+            lastHitPose: null
+        };
+
+        // عناصر الواجهة
+        const ui = {
+            startScreen: document.getElementById('start-screen'),
+            btnStart: document.getElementById('btn-start'),
+            userHeightInput: document.getElementById('user-height'),
+            video: document.getElementById('camera-video'),
+            canvas: document.getElementById('ar-canvas'),
+            reticleUI: document.getElementById('reticle-ui'),
+            reticleRing: document.getElementById('reticle-ring'),
+            hudTop: document.getElementById('hud-top'),
+            hudBottom: document.getElementById('hud-bottom'),
+            segmentsList: document.getElementById('segments-list'),
+            instructionText: document.getElementById('instruction-text'),
+            engineBadge: document.getElementById('engine-badge'),
+            valDistance: document.getElementById('val-distance'),
+            valDistanceCm: document.getElementById('val-distance-cm'),
+            valArea: document.getElementById('val-area'),
+            valPoints: document.getElementById('val-points'),
+            btnAddPoint: document.getElementById('btn-add-point'),
+            btnUndo: document.getElementById('btn-undo'),
+            btnReset: document.getElementById('btn-reset')
+        };
+
+        // متغيرات Three.js لوضع WebXR
+        let scene, camera, renderer, reticleMesh, lineMesh;
+        const pointMeshes = [];
+
+        // بدء التشغيل عند الضغط على الزر
+        ui.btnStart.addEventListener('click', async () => {
+            const h = parseFloat(ui.userHeightInput.value);
+            if (!isNaN(h) && h >= 50 && h <= 250) {
+                state.cameraHeightMeters = h / 100;
+            }
+
+            ui.startScreen.classList.add('hidden');
+            ui.hudTop.classList.remove('hidden');
+            ui.hudBottom.classList.remove('hidden');
+            ui.reticleUI.classList.remove('hidden');
+            ui.segmentsList.classList.remove('hidden');
+
+            // التحقق من دعم WebXR (يتطلب HTTPS ومتصفح متوافق مع ARCore)
+            if (navigator.xr && await navigator.xr.isSessionSupported('immersive-ar')) {
+                startWebXRMode();
+            } else {
+                startOpticalFallbackMode();
+            }
+        });
+
+        /* =========================================================
+           1. الوضع الأول: WebXR AR (دقة عالية عبر تتبع الأرضية)
+           ========================================================= */
+        async function startWebXRMode() {
+            state.mode = 'webxr';
+            ui.engineBadge.textContent = 'WebXR AR (دقة عالية)';
+            ui.instructionText.textContent = 'وجّه الكاميرا للأرض وحرّكها يميناً ويساراً للتعرف على السطح';
+
+            try {
+                // إعداد Three.js
+                scene = new THREE.Scene();
+                camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 40);
+
+                renderer = new THREE.WebGLRenderer({
+                    canvas: ui.canvas,
+                    antialias: true,
+                    alpha: true
+                });
+                renderer.setPixelRatio(window.devicePixelRatio);
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                renderer.xr.enabled = true;
+
+                // حلقة التصويب ثلاثية الأبعاد على الأرضية
+                const ringGeo = new THREE.RingGeometry(0.06, 0.08, 32).rotateX(-Math.PI / 2);
+                const ringMat = new THREE.MeshBasicMaterial({ color: 0x00e676 });
+                reticleMesh = new THREE.Mesh(ringGeo, ringMat);
+                reticleMesh.matrixAutoUpdate = false;
+                reticleMesh.visible = false;
+                scene.add(reticleMesh);
+
+                // طلب جلسة الواقع المعزز مع ميزة تتبع الأسطح (hit-test) وتثبيت واجهة المستخدم (dom-overlay)
+                state.xrSession = await navigator.xr.requestSession('immersive-ar', {
+                    requiredFeatures: ['hit-test'],
+                    optionalFeatures: ['dom-overlay'],
+                    domOverlay: { root: document.body }
+                });
+
+                renderer.xr.setReferenceSpaceType('local');
+                await renderer.xr.setSession(state.xrSession);
+
+                const viewerSpace = await state.xrSession.requestReferenceSpace('viewer');
+                state.xrHitTestSource = await state.xrSession.requestHitTestSource({ space: viewerSpace });
+                state.xrRefSpace = await state.xrSession.requestReferenceSpace('local');
+
+                ui.reticleUI.classList.add('hidden'); // نستخدم الحلقة ثلاثية الأبعاد بدلاً من المؤشر الثابت
+
+                renderer.setAnimationLoop((timestamp, frame) => {
+                    if (frame) {
+                        const hitTestResults = frame.getHitTestResults(state.xrHitTestSource);
+                        if (hitTestResults.length > 0) {
+                            const hit = hitTestResults[0];
+                            const pose = hit.getPose(state.xrRefSpace);
+                            state.lastHitPose = pose;
+
+                            reticleMesh.visible = true;
+                            reticleMesh.matrix.fromArray(pose.transform.matrix);
+                            ui.instructionText.textContent = 'الأرضية جاهزة! اضغط لتثبيت النقطة وامشِ';
+                        } else {
+                            reticleMesh.visible = false;
+                            state.lastHitPose = null;
+                            ui.instructionText.textContent = 'ابحث عن أرضية واضحة ذات إضاءة جيدة...';
+                        }
+                    }
+                    renderer.render(scene, camera);
+                });
+
+            } catch (err) {
+                console.warn('فشل تشغيل WebXR، الانتقال للوضع البصري:', err);
+                startOpticalFallbackMode();
+            }
+        }
+
+        /* =========================================================
+           2. الوضع الثاني: Optical Trigonometry + IMU (يعمل في أي مكان)
+           ========================================================= */
+        async function startOpticalFallbackMode() {
+            state.mode = 'optical';
+            ui.engineBadge.textContent = 'الوضع البصري المعاير';
+            ui.engineBadge.classList.add('fallback');
+            ui.instructionText.textContent = 'صوّب الدائرة على النقطة في الأرض واضغط تثبيت';
+
+            ui.video.classList.remove('hidden');
+
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
+                    audio: false
+                });
+                ui.video.srcObject = stream;
+            } catch (err) {
+                alert('يرجى السماح بالوصول للكاميرا لتشغيل أداة القياس.');
+                return;
+            }
+
+            // طلب صلاحية مستشعرات الحركة (مهم لنظام iOS)
+            if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+                try {
+                    await DeviceOrientationEvent.requestPermission();
+                } catch (e) {}
+            }
+
+            // الاستماع لمستشعرات الميلان والاتجاه لحساب المسافة الأرضية بالمثلثات
+            window.addEventListener('deviceorientation', (event) => {
+                if (event.beta !== null && event.alpha !== null) {
+                    // beta: ميلان الهاتف للأمام والخلف (90 درجة = عمودي، 0 = أفقي مسطح)
+                    // نحسب زاوية الانخفاض عن الأفق
+                    const tiltFromVertical = Math.max(5, Math.min(85, event.beta));
+                    state.currentPitch = (tiltFromVertical * Math.PI) / 180;
+                    state.currentHeading = (event.alpha * Math.PI) / 180;
+                }
+            });
+
+            // حلقة رسم للوضع البصري
+            const ctx = ui.canvas.getContext('2d');
+            function drawOpticalOverlay() {
+                if (state.mode !== 'optical') return;
+                ui.canvas.width = window.innerWidth;
+                ui.canvas.height = window.innerHeight;
+                ctx.clearRect(0, 0, ui.canvas.width, ui.canvas.height);
+
+                // عرض المسافة اللحظية للنقطة المصوب عليها على الأرض
+                const distToGroundPoint = state.cameraHeightMeters * Math.tan(state.currentPitch);
+                if (distToGroundPoint > 0 && distToGroundPoint < 50) {
+                    ctx.fillStyle = 'rgba(0, 230, 118, 0.9)';
+                    ctx.font = 'bold 16px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(`البُعد عن قدميك: ${distToGroundPoint.toFixed(2)} m`, ui.canvas.width / 2, (ui.canvas.height / 2) + 48);
+                }
+
+                requestAnimationFrame(drawOpticalOverlay);
+            }
+            drawOpticalOverlay();
+        }
+
+        /* =========================================================
+           3. منطق تثبيت النقاط وحساب المسافات والمساحة
+           ========================================================= */
+        ui.btnAddPoint.addEventListener('click', () => {
+            if (state.mode === 'webxr') {
+                if (!state.lastHitPose) {
+                    alert('وجّه الكاميرا نحو الأرض حتى تظهر حلقة التحديد الخضراء.');
+                    return;
+                }
+                const pos = state.lastHitPose.transform.position;
+                addPoint3D({ x: pos.x, y: pos.y, z: pos.z });
+            } else if (state.mode === 'optical') {
+                // حساب الإحداثيات النسبية للنقطة على الأرض بناءً على زاوية الميلان والاتجاه
+                const r = state.cameraHeightMeters * Math.tan(state.currentPitch || (45 * Math.PI / 180));
+                const x = r * Math.sin(state.currentHeading);
+                const z = r * Math.cos(state.currentHeading);
+                addPoint3D({ x: x, y: 0, z: z });
+            }
+        });
+
+        function addPoint3D(point) {
+            state.points.push(point);
+
+            // رسم نقطة في المشهد ثلاثي الأبعاد لوضع WebXR
+            if (state.mode === 'webxr' && scene) {
+                const dotGeo = new THREE.SphereGeometry(0.025, 16, 16);
+                const dotMat = new THREE.MeshBasicMaterial({ color: 0xff1744 });
+                const mesh = new THREE.Mesh(dotGeo, dotMat);
+                mesh.position.set(point.x, point.y, point.z);
+                scene.add(mesh);
+                pointMeshes.push(mesh);
+                updateWebXRLines();
+            }
+
+            recalculateMetrics();
+        }
+
+        function updateWebXRLines() {
+            if (lineMesh) {
+                scene.remove(lineMesh);
+                lineMesh.geometry.dispose();
+            }
+            if (state.points.length < 2) return;
+
+            const pts = state.points.map(p => new THREE.Vector3(p.x, p.y, p.z));
+            // إغلاق المضلع بصرياً إذا كان هناك 3 نقاط فأكثر
+            if (pts.length >= 3) {
+                pts.push(pts[0].clone());
+            }
+
+            const geometry = new THREE.BufferGeometry().setFromPoints(pts);
+            const material = new THREE.LineBasicMaterial({ color: 0x00e676, linewidth: 4 });
+            lineMesh = new THREE.Line(geometry, material);
+            scene.add(lineMesh);
+        }
+
+        function recalculateMetrics() {
+            const pts = state.points;
+            ui.valPoints.textContent = `النقاط: ${pts.length}`;
+            ui.segmentsList.innerHTML = '';
+
+            if (pts.length < 2) {
+                ui.valDistance.textContent = '0.00 m';
+                ui.valDistanceCm.textContent = '0 cm';
+                ui.valArea.textContent = '0.00 m²';
+                return;
+            }
+
+            let totalPerimeter = 0;
+            state.segments = [];
+
+            // حساب طول كل ضلع بين نقطتين متتاليتين
+            for (let i = 0; i < pts.length - 1; i++) {
+                const dist = distance2D(pts[i], pts[i + 1]);
+                state.segments.push(dist);
+                totalPerimeter += dist;
+
+                const item = document.createElement('div');
+                item.className = 'segment-item';
+                item.textContent = `ضلع ${i + 1}: ${dist.toFixed(2)} m (${Math.round(dist * 100)} cm)`;
+                ui.segmentsList.appendChild(item);
+            }
+
+            // إذا كانت 3 نقاط أو أكثر، نحسب ضلع الإغلاق والمساحة الكلية
+            let area = 0;
+            if (pts.length >= 3) {
+                const closingDist = distance2D(pts[pts.length - 1], pts[0]);
+                totalPerimeter += closingDist;
+
+                const closeItem = document.createElement('div');
+                closeItem.className = 'segment-item';
+                closeItem.style.borderRightColor = '#ffc107';
+                closeItem.textContent = `إغلاق: ${closingDist.toFixed(2)} m (${Math.round(closingDist * 100)} cm)`;
+                ui.segmentsList.appendChild(closeItem);
+
+                // حساب مساحة المضلع غير المنتظم باستخدام صيغة رباط الحذاء (Shoelace Formula) على المستوى الأفقي (X, Z)
+                area = calculatePolygonAreaXZ(pts);
+            }
+
+            // تحديث الشاشة بالأمتار والسنتيمترات
+            ui.valDistance.textContent = `${totalPerimeter.toFixed(2)} m`;
+            ui.valDistanceCm.textContent = `${Math.round(totalPerimeter * 100)} cm`;
+            ui.valArea.textContent = `${area.toFixed(2)} m²`;
+        }
+
+        // حساب المسافة الأفقية بالمتر بين نقطتين
+        function distance2D(p1, p2) {
+            const dx = p2.x - p1.x;
+            const dz = p2.z - p1.z;
+            return Math.sqrt(dx * dx + dz * dz);
+        }
+
+        // صيغة Shoelace لحساب مساحة أي مضلع مغلق مهما كان شكله (مربع، مستطيل، أرض غير منتظمة)
+        function calculatePolygonAreaXZ(points) {
+            let sum = 0;
+            for (let i = 0; i < points.length; i++) {
+                const j = (i + 1) % points.length;
+                sum += points[i].x * points[j].z;
+                sum -= points[j].x * points[i].z;
+            }
+            return Math.abs(sum) / 2.0;
+        }
+
+        // زر التراجع عن آخر نقطة
+        ui.btnUndo.addEventListener('click', () => {
+            if (state.points.length === 0) return;
+            state.points.pop();
+
+            if (state.mode === 'webxr' && pointMeshes.length > 0) {
+                const lastMesh = pointMeshes.pop();
+                scene.remove(lastMesh);
+                updateWebXRLines();
+            }
+            recalculateMetrics();
+        });
+
+        // زر التصفير الكامل
+        ui.btnReset.addEventListener('click', () => {
+            state.points = [];
+            state.segments = [];
+
+            if (state.mode === 'webxr') {
+                pointMeshes.forEach(m => scene.remove(m));
+                pointMeshes.length = 0;
+                if (lineMesh) {
+                    scene.remove(lineMesh);
+                    lineMesh = null;
+                }
+            }
+            recalculateMetrics();
+        });
+    </script>
+</body>
+</html>
