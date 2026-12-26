@@ -1,1 +1,15 @@
-
+{
+  "enabled": true,
+  "devices": [
+    {
+      "code": "TRK-A1B2-C3D4",
+      "name": "جهاز أيمن",
+      "active": true
+    },
+    {
+      "code": "TRK-E5F6-G7H8",
+      "name": "جهاز المهندس",
+      "active": false
+    }
+  ]
+}
